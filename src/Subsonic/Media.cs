@@ -38,7 +38,7 @@ public sealed class Media(AppConfig cfg, Db db, ILogger<Media> log)
 
         if (!download && _ffmpeg is not null && (otherFormat || lowerBitRate || timeOffset > 0))
         {
-            await Transcode(r.Ctx, path, format, maxBitRate, timeOffset);
+            await Transcode(r.Ctx, path, suffix, format, maxBitRate, timeOffset);
             return;
         }
 
@@ -49,7 +49,7 @@ public sealed class Media(AppConfig cfg, Db db, ILogger<Media> log)
         await result.ExecuteAsync(r.Ctx);
     }
 
-    async Task Transcode(HttpContext ctx, string path, string? format, int maxBitRate, int timeOffset)
+    async Task Transcode(HttpContext ctx, string path, string suffix, string? format, int maxBitRate, int timeOffset)
     {
         var opus = format is "opus" or "ogg";
         int br = maxBitRate > 0 ? Math.Min(maxBitRate, 320) : cfg.DefaultTranscodeBitRate;
@@ -60,6 +60,9 @@ public sealed class Media(AppConfig cfg, Db db, ILogger<Media> log)
             ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             return;
         }
+
+        // Gapless MP3: header LAME con ritardo/padding esatti (solo dall'inizio del brano, da sorgenti lossless)
+        var gapless = !opus && timeOffset == 0 ? Mp3Gapless.TryCreate(path, suffix, br) : null;
 
         var psi = new ProcessStartInfo(_ffmpeg!)
         {
@@ -72,7 +75,10 @@ public sealed class Media(AppConfig cfg, Db db, ILogger<Media> log)
         foreach (var a in new[] { "-i", path, "-map", "0:a:0", "-vn", "-map_metadata", "-1" }) psi.ArgumentList.Add(a);
         foreach (var a in opus
                      ? new[] { "-c:a", "libopus", "-b:a", $"{br}k", "-f", "ogg", "pipe:1" }
-                     : new[] { "-c:a", "libmp3lame", "-b:a", $"{br}k", "-f", "mp3", "pipe:1" })
+                     : gapless is null
+                         ? new[] { "-c:a", "libmp3lame", "-b:a", $"{br}k", "-f", "mp3", "pipe:1" }
+                         : new[] { "-ar", gapless.SampleRate.ToString(), "-ac", gapless.Channels.ToString(),
+                                   "-c:a", "libmp3lame", "-b:a", $"{br}k", "-write_id3v2", "0", "-write_xing", "0", "-f", "mp3", "pipe:1" })
             psi.ArgumentList.Add(a);
 
         Process? p = null;
@@ -82,6 +88,7 @@ public sealed class Media(AppConfig cfg, Db db, ILogger<Media> log)
             p.StandardInput.Close();
             ctx.Response.ContentType = opus ? "audio/ogg" : "audio/mpeg";
             ctx.Response.Headers.CacheControl = "no-cache";
+            if (gapless is not null) await ctx.Response.Body.WriteAsync(gapless.Header, ctx.RequestAborted);
             await p.StandardOutput.BaseStream.CopyToAsync(ctx.Response.Body, 32 * 1024, ctx.RequestAborted);
         }
         catch (OperationCanceledException) { /* il client ha chiuso / cambiato brano */ }

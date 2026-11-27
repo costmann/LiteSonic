@@ -23,6 +23,7 @@ Le scelte che lo tengono leggero:
 - **Streaming con `sendfile`** e richieste Range: i byte vanno dal disco al socket senza passare per un buffer gestito.
 - **Copertine** incorporate estratte una sola volta e messe in cache **su disco**, non in RAM.
 - **Transcodifica** con `ffmpeg` esterno a un solo thread, con un tetto di processi concorrenti (`MaxConcurrentTranscodes`, predefinito 1).
+- **Gapless**: lo streaming diretto invia i file originali; le transcodifiche MP3 da sorgenti lossless (FLAC, WAV, …) iniziano con un frame Info/LAME con ritardo e padding esatti, così il client scarta il silenzio di codifica e il passaggio tra brani è senza stacco (Opus lo è già di suo). Anche il client deve supportare il gapless (pre-buffer del brano successivo).
 - Risposte XML/JSON serializzate a mano: niente reflection, compatibile con trimming e AOT.
 
 ## Avvio rapido
