@@ -19,6 +19,9 @@ public sealed class Scanner(AppConfig cfg, Db db, ILogger<Scanner> log)
     public bool IsScanning => Volatile.Read(ref _running) == 1;
     public long Count { get; private set; }
     public DateTime? LastScan { get; private set; }
+    /// <summary>Ultima volta in cui il contenuto della libreria è realmente cambiato (aggiunte, modifiche, rimozioni).
+    /// I client la usano (lastModified) per decidere se risincronizzare la libreria locale.</summary>
+    public DateTime LastChange { get; private set; } = DateTime.UtcNow;
 
     /// <summary>
     /// Avvia una scansione. Se ce n'è già una in corso la richiesta non va persa:
@@ -188,6 +191,7 @@ public sealed class Scanner(AppConfig cfg, Db db, ILogger<Scanner> log)
             """);
 
         LastScan = DateTime.UtcNow;
+        if (changed > 0 || removed > 0) LastChange = LastScan.Value;
         log.LogInformation("Scansione completata in {Ms} ms: {Count} brani, {Changed} aggiornati, {Removed} rimossi",
             sw.ElapsedMilliseconds, Count, changed, removed);
     }

@@ -35,10 +35,11 @@ public static class Handlers
 
         // ---------- navigazione ----------
         On("getArtists", r => new Node("artists").A("ignoredArticles", "The Il Lo La I Gli Le")
+            .A("lastModified", new DateTimeOffset(scanner.LastChange).ToUnixTimeMilliseconds())
             .AddRange(lib.Indexes(r.User.Id), "index"));
 
         On("getIndexes", r => new Node("indexes").A("ignoredArticles", "The Il Lo La I Gli Le")
-            .A("lastModified", new DateTimeOffset(scanner.LastScan ?? DateTime.UtcNow).ToUnixTimeMilliseconds())
+            .A("lastModified", new DateTimeOffset(scanner.LastChange).ToUnixTimeMilliseconds())
             .AddRange(lib.Indexes(r.User.Id), "index"));
 
         On("getArtist", r =>
